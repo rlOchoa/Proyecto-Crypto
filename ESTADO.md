@@ -23,9 +23,10 @@ Ya funciona el recorrido completo por consola con AES-128 y ECB. Puedes usarlo p
 | `src/ECB.java`, `cifrar`, `descifrar` y `transformar` | El modo copia los datos, aplica el cifrador elegido a cada bloque completo y pone el resultado en la misma posición de la copia. El residuo se conserva sin cifrar. ECB trabaja sin IV. |
 | `src/Imagenes.java`, `leer` | Abre la imagen con ImageIO. Reporta una ruta inexistente o una imagen ilegible. |
 | `src/Imagenes.java`, `extraerRGB` | Recorre de izquierda a derecha cada renglón, de arriba abajo. Escribe rojo, verde y azul de cada píxel en un arreglo. Omite alfa. En una imagen en escala de grises copia el nivel de gris a los tres canales, leído directo del raster porque `getRGB` aclararía los grises. |
-| `src/Imagenes.java`, `guardar` | Reconstruye una imagen `TYPE_INT_RGB` con el ancho y el alto originales. Elige PNG o BMP por la extensión de salida. |
+| `src/Imagenes.java`, `guardar` | Reconstruye una imagen `TYPE_INT_RGB` con el ancho y el alto originales. Elige PNG o BMP por la extensión de salida. Si la carpeta de salida no existe, lo dice con un mensaje claro. |
 | `src/Menu.java`, `main` y `elegir` | Lee con `Scanner` la operación, el cifrador de bloque y el modo de operación. Después de la llave pide la imagen de entrada y la de salida, y rechaza que sean el mismo archivo para no perder la original. Encadena lectura, transformación de RGB y escritura. |
 | `src/Menu.java`, `pedirLlaveAES` | Comprueba los 32 dígitos hexadecimales, repite la pregunta si la entrada es inválida y convierte los dígitos válidos a 16 bytes. |
+| `src/Menu.java`, `pedirSalida` | Pide la ruta de la imagen de salida y la vuelve a pedir si no termina en `.png` o `.bmp`. |
 | `src/GenerarEjemplos.java`, `main` | Genera cinco PNG con colores planos, degradado, patrón repetido y tamaños de 101×77 y 4×4. |
 
 ## AES-128 paso a paso

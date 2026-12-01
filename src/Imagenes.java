@@ -72,6 +72,10 @@ public class Imagenes {
         imagen.setRGB(x, y, (rojo << 16) | (verde << 8) | azul);
       }
     }
+    Path carpeta = ruta.toAbsolutePath().getParent();
+    if (carpeta != null && Files.notExists(carpeta)) {
+      throw new IOException("La carpeta de salida no existe: " + carpeta);
+    }
     try (OutputStream salida = Files.newOutputStream(ruta)) {
       if (!ImageIO.write(imagen, formato, salida)) {
         throw new IOException("No se pudo escribir la imagen: " + ruta);

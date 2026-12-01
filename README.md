@@ -13,12 +13,13 @@ javac --release 17 -d compilado src/*.java pruebas/*.java
 ## Usar el menú
 
 ```sh
+mkdir -p salidas
 java -cp compilado Menu
 ```
 
 Selecciona la operación (`1` para cifrar o `2` para descifrar), el cifrador de bloque (`1` para AES-128) y el modo de operación (`1` para ECB). Escribe una llave de 32 dígitos hexadecimales, por ejemplo `000102030405060708090a0b0c0d0e0f`.
 
-Introduce la ruta de una imagen BMP, PNG o JPG, como `ejemplos/colores-planos.png`. Da una ruta de salida con extensión `.png` o `.bmp`, por ejemplo `colores-cifrados.png`. Para recuperar los píxeles RGB, elige descifrar con la misma llave y el mismo modo, usa `colores-cifrados.png` como entrada y guarda en `colores-recuperados.png`.
+Introduce la ruta de una imagen BMP, PNG o JPG, como `ejemplos/colores-planos.png`. Da una ruta de salida con extensión `.png` o `.bmp`, por ejemplo `salidas/colores-cifrados.png`. Para recuperar los píxeles RGB, elige descifrar con la misma llave y el mismo modo, usa `salidas/colores-cifrados.png` como entrada y guarda en `salidas/colores-recuperados.png`.
 
 Se conservan las dimensiones. ECB deja visibles patrones y conserva sin cifrar los bytes finales que no completan un bloque. El canal alfa se descarta al leer la imagen.
 

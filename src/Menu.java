@@ -2,6 +2,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
 
@@ -20,7 +21,7 @@ public class Menu {
 
       CifradorBloque cifrador = new AES(pedirLlaveAES(entrada));
       Path origen = Path.of(pedir(entrada, "Imagen de entrada (BMP, PNG o JPG)"));
-      Path destino = Path.of(pedir(entrada, "Imagen de salida (PNG o BMP)"));
+      Path destino = pedirSalida(entrada);
       if (origen.toAbsolutePath().normalize().equals(destino.toAbsolutePath().normalize())) {
         throw new IllegalArgumentException("La imagen de salida no puede ser la misma que la de entrada.");
       }
@@ -56,6 +57,17 @@ public class Menu {
         return HexFormat.of().parseHex(llave);
       }
       System.out.println("Llave inválida. Escribe 32 dígitos hexadecimales.");
+    }
+  }
+
+  private static Path pedirSalida(Scanner entrada) {
+    while (true) {
+      String ruta = pedir(entrada, "Imagen de salida (PNG o BMP)");
+      String minusculas = ruta.toLowerCase(Locale.ROOT);
+      if (minusculas.endsWith(".png") || minusculas.endsWith(".bmp")) {
+        return Path.of(ruta);
+      }
+      System.out.println("La salida debe terminar en .png o .bmp.");
     }
   }
 
