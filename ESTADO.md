@@ -1,6 +1,6 @@
 # Estado del Proyecto Crypto
 
-Ya funciona el recorrido completo por consola con AES-128 y ECB. Puedes usarlo para mostrar cómo un modo de operación transforma los píxeles RGB y por qué en ECB se distinguen las figuras de color plano.
+Ya funciona el recorrido completo por consola con AES-128 en ECB y CBC. Puedes cifrar la misma imagen en ambos modos para ver las figuras de color plano que deja visibles ECB y cómo las oculta CBC.
 
 ## Términos
 
@@ -24,8 +24,8 @@ Ya funciona el recorrido completo por consola con AES-128 y ECB. Puedes usarlo p
 | `src/Imagenes.java`, `leer` | Abre la imagen con ImageIO. Reporta una ruta inexistente o una imagen ilegible. |
 | `src/Imagenes.java`, `extraerRGB` | Recorre de izquierda a derecha cada renglón, de arriba abajo. Escribe rojo, verde y azul de cada píxel en un arreglo. Omite alfa. En una imagen en escala de grises copia el nivel de gris a los tres canales, leído directo del raster porque `getRGB` aclararía los grises. |
 | `src/Imagenes.java`, `guardar` | Reconstruye una imagen `TYPE_INT_RGB` con el ancho y el alto originales. Elige PNG o BMP por la extensión de salida. Si la carpeta de salida no existe, lo dice con un mensaje claro. |
-| `src/Menu.java`, `main` y `elegir` | Lee con `Scanner` la operación, el cifrador de bloque y el modo de operación. Después de la llave pide la imagen de entrada y la de salida, y rechaza que sean el mismo archivo para no perder la original. Encadena lectura, transformación de RGB y escritura. |
-| `src/Menu.java`, `pedirLlaveAES` | Comprueba los 32 dígitos hexadecimales, repite la pregunta si la entrada es inválida y convierte los dígitos válidos a 16 bytes. |
+| `src/Menu.java`, `main` y `elegir` | Lee con `Scanner` la operación, el cifrador de bloque, el modo de operación y la llave. En CBC obtiene el IV antes de pedir las rutas de las imágenes. Rechaza que las rutas indiquen el mismo archivo. Encadena lectura, transformación de RGB y escritura. |
+| `src/Menu.java`, `pedirHex` | Valida la longitud y los caracteres hexadecimales de la llave y del IV. Si la entrada es inválida, indica cuántos dígitos espera y vuelve a pedirla. Convierte una entrada válida a bytes. |
 | `src/Menu.java`, `pedirSalida` | Pide la ruta de la imagen de salida y la vuelve a pedir si no termina en `.png` o `.bmp`. |
 | `src/GenerarEjemplos.java`, `main` | Genera cinco PNG con colores planos, degradado, patrón repetido y tamaños de 101×77 y 4×4. |
 
@@ -41,8 +41,21 @@ Los pasos viven en `src/AES.java`. El estado es una matriz de 4 × 4 bytes guard
 6. **Cifrado.** `cifrarBloque` aplica AddRoundKey con la llave inicial, nueve rondas de SubBytes → ShiftRows → MixColumns → AddRoundKey y una décima de SubBytes → ShiftRows → AddRoundKey.
 7. **Descifrado.** `descifrarBloque` empieza con la llave de la ronda 10. Sigue con las rondas 9 a 1 en el orden InvShiftRows → InvSubBytes → AddRoundKey → InvMixColumns. Termina con InvShiftRows → InvSubBytes → AddRoundKey con la llave inicial.
 
+## CBC paso a paso
+
+En `src/CBC.java`, `cifrar` y `descifrar` llaman a `transformar`. Ese método valida que el IV mida un bloque, copia los datos y procesa solo los bloques completos. La copia conserva el residuo tal como llegó.
+
+1. **Cifrado.** `transformar` llama a `aplicarXor` para combinar el bloque original con el IV en el primer bloque y con el bloque cifrado anterior en los siguientes. Luego llama a `cifrarBloque` del cifrador de bloque y guarda el resultado.
+2. **Descifrado.** `transformar` llama primero a `descifrarBloque`. Luego `aplicarXor` recupera el bloque original con el IV o con el bloque cifrado anterior, que se toma de los datos de entrada.
+
+En ECB dos bloques originales iguales producen el mismo bloque cifrado con la misma llave. En CBC el XOR cambia la entrada del cifrador según el encadenamiento, por eso las regiones de color plano pierden el patrón visible en ECB.
+
+### Manejo del IV
+
+En `src/Menu.java`, `pedirIV` ofrece generar el IV con `SecureRandom` o capturarlo al cifrar, e imprime en hexadecimal el IV usado en cualquiera de las dos opciones. Al descifrar pide ese mismo IV. La captura usa `pedirHex` con dos dígitos por byte del bloque (32 en AES-128). ECB funciona sin IV.
+
 ## Limitaciones y pendientes
 
-- ECB conserva el residuo sin cifrar para mantener el tamaño. Los bloques iguales se cifran igual bajo la misma llave, por lo que se distinguen patrones de la imagen.
+- ECB y CBC conservan el residuo sin cifrar para mantener el tamaño.
 - Se recuperan las dimensiones y los valores RGB leídos. La transparencia se descarta y la salida usa PNG o BMP para conservar los bytes que produce el modo de operación.
-- Faltan los modos de operación CBC y CFB, la captura y generación del IV para esos modos y los cifradores de bloque DES y Hill. Hill trabajará con un bloque de tres bytes y una matriz invertible módulo 256.
+- Faltan el modo de operación CFB y los cifradores de bloque DES y Hill. Hill trabajará con un bloque de tres bytes y una matriz invertible módulo 256.

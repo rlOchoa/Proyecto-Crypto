@@ -36,25 +36,32 @@ public class PruebaImagen {
 
       // Llave de ejemplo de NIST SP 800-38A, F.1.1.
       CifradorBloque aes = new AES(HexFormat.of().parseHex("2b7e151628aed2a6abf7158809cf4f3c"));
-      Imagenes.guardar(cifrada, ancho, alto, ECB.cifrar(datos, aes));
-      BufferedImage imagenCifrada = Imagenes.leer(cifrada);
-      assert imagenCifrada.getWidth() == ancho && imagenCifrada.getHeight() == alto
-          : "Dimensiones de la imagen cifrada";
-      assert (imagenCifrada.getRGB(0, 0) & 0xffffff) != (original.getRGB(0, 0) & 0xffffff)
-          : "La salida cifrada cambia el primer píxel";
-      assert (imagenCifrada.getRGB(100, 76) & 0xffffff) == (original.getRGB(100, 76) & 0xffffff)
-          : "El último píxel corresponde a los tres bytes de residuo";
+      // IV de ejemplo de NIST SP 800-38A, F.2.1.
+      byte[] iv = HexFormat.of().parseHex("000102030405060708090a0b0c0d0e0f");
+      for (boolean usarCbc : new boolean[] {false, true}) {
+        String modo = usarCbc ? "CBC" : "ECB";
+        byte[] cifrado = usarCbc ? CBC.cifrar(datos, aes, iv) : ECB.cifrar(datos, aes);
+        Imagenes.guardar(cifrada, ancho, alto, cifrado);
+        BufferedImage imagenCifrada = Imagenes.leer(cifrada);
+        assert imagenCifrada.getWidth() == ancho && imagenCifrada.getHeight() == alto
+            : modo + ": dimensiones de la imagen cifrada";
+        assert (imagenCifrada.getRGB(0, 0) & 0xffffff) != (original.getRGB(0, 0) & 0xffffff)
+            : modo + ": la salida cifrada cambia el primer píxel";
+        assert (imagenCifrada.getRGB(100, 76) & 0xffffff) == (original.getRGB(100, 76) & 0xffffff)
+            : modo + ": el último píxel corresponde a los tres bytes de residuo";
 
-      byte[] descifrado = ECB.descifrar(Imagenes.extraerRGB(imagenCifrada), aes);
-      Imagenes.guardar(recuperada, ancho, alto, descifrado);
-      BufferedImage resultado = ImageIO.read(recuperada.toFile());
-      assert resultado.getWidth() == ancho && resultado.getHeight() == alto
-          : "Dimensiones de la imagen recuperada";
-      assert !resultado.getColorModel().hasAlpha() : "Salida sin canal alfa";
-      for (int y = 0; y < alto; y++) {
-        for (int x = 0; x < ancho; x++) {
-          assert (resultado.getRGB(x, y) & 0xffffff) == (original.getRGB(x, y) & 0xffffff)
-              : "Píxel RGB recuperado en (" + x + ", " + y + ")";
+        byte[] rgbCifrado = Imagenes.extraerRGB(imagenCifrada);
+        byte[] descifrado = usarCbc ? CBC.descifrar(rgbCifrado, aes, iv) : ECB.descifrar(rgbCifrado, aes);
+        Imagenes.guardar(recuperada, ancho, alto, descifrado);
+        BufferedImage resultado = ImageIO.read(recuperada.toFile());
+        assert resultado.getWidth() == ancho && resultado.getHeight() == alto
+            : modo + ": dimensiones de la imagen recuperada";
+        assert !resultado.getColorModel().hasAlpha() : modo + ": salida sin canal alfa";
+        for (int y = 0; y < alto; y++) {
+          for (int x = 0; x < ancho; x++) {
+            assert (resultado.getRGB(x, y) & 0xffffff) == (original.getRGB(x, y) & 0xffffff)
+                : modo + ": píxel RGB recuperado en (" + x + ", " + y + ")";
+          }
         }
       }
 
@@ -71,6 +78,6 @@ public class PruebaImagen {
       Files.deleteIfExists(entrada);
       Files.delete(carpeta);
     }
-    System.out.println("Imagen: ida y vuelta de 101 × 77 con los mismos píxeles RGB.");
+    System.out.println("Imagen: ida y vuelta de 101 × 77 en ECB y CBC con los mismos píxeles RGB.");
   }
 }

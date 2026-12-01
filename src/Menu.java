@@ -1,6 +1,7 @@
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.NoSuchElementException;
@@ -17,9 +18,11 @@ public class Menu {
       elegir(entrada, "Cifrador de bloque", 1);
 
       System.out.println("1. ECB");
-      elegir(entrada, "Modo de operación", 1);
+      System.out.println("2. CBC");
+      boolean usarCbc = elegir(entrada, "Modo de operación", 2) == 2;
 
-      CifradorBloque cifrador = new AES(pedirLlaveAES(entrada));
+      CifradorBloque cifrador = new AES(pedirHex(entrada, "Llave de AES", 32));
+      byte[] iv = usarCbc ? pedirIV(entrada, cifrador.tamanoBloque(), cifrar) : null;
       Path origen = Path.of(pedir(entrada, "Imagen de entrada (BMP, PNG o JPG)"));
       Path destino = pedirSalida(entrada);
       if (origen.toAbsolutePath().normalize().equals(destino.toAbsolutePath().normalize())) {
@@ -28,7 +31,12 @@ public class Menu {
 
       BufferedImage imagen = Imagenes.leer(origen);
       byte[] datos = Imagenes.extraerRGB(imagen);
-      byte[] resultado = cifrar ? ECB.cifrar(datos, cifrador) : ECB.descifrar(datos, cifrador);
+      byte[] resultado;
+      if (usarCbc) {
+        resultado = cifrar ? CBC.cifrar(datos, cifrador, iv) : CBC.descifrar(datos, cifrador, iv);
+      } else {
+        resultado = cifrar ? ECB.cifrar(datos, cifrador) : ECB.descifrar(datos, cifrador);
+      }
       Imagenes.guardar(destino, imagen.getWidth(), imagen.getHeight(), resultado);
       System.out.println((cifrar ? "Imagen cifrada" : "Imagen descifrada") + " guardada en " + destino);
     } catch (IOException | IllegalArgumentException error) {
@@ -50,13 +58,31 @@ public class Menu {
     }
   }
 
-  private static byte[] pedirLlaveAES(Scanner entrada) {
+  private static byte[] pedirIV(Scanner entrada, int tamano, boolean cifrar) {
+    if (!cifrar) {
+      return pedirHex(entrada, "IV", 2 * tamano);
+    }
+
+    System.out.println("1. Generar IV");
+    System.out.println("2. Capturar IV");
+    byte[] iv;
+    if (elegir(entrada, "Origen del IV", 2) == 1) {
+      iv = new byte[tamano];
+      new SecureRandom().nextBytes(iv);
+    } else {
+      iv = pedirHex(entrada, "IV", 2 * tamano);
+    }
+    System.out.println("IV usado: " + HexFormat.of().formatHex(iv));
+    return iv;
+  }
+
+  private static byte[] pedirHex(Scanner entrada, String mensaje, int digitos) {
     while (true) {
-      String llave = pedir(entrada, "Llave de AES (32 dígitos hexadecimales)");
-      if (llave.matches("[0-9a-fA-F]{32}")) {
-        return HexFormat.of().parseHex(llave);
+      String valor = pedir(entrada, mensaje + " (" + digitos + " dígitos hexadecimales)");
+      if (valor.matches("[0-9a-fA-F]{" + digitos + "}")) {
+        return HexFormat.of().parseHex(valor);
       }
-      System.out.println("Llave inválida. Escribe 32 dígitos hexadecimales.");
+      System.out.println(mensaje + ": valor inválido. Escribe " + digitos + " dígitos hexadecimales.");
     }
   }
 
