@@ -15,13 +15,14 @@ public class Menu {
       boolean cifrar = elegir(entrada, "Operación", 2) == 1;
 
       System.out.println("1. AES-128");
-      elegir(entrada, "Cifrador de bloque", 1);
+      System.out.println("2. DES");
+      int opcionCifrador = elegir(entrada, "Cifrador de bloque", 2);
 
       System.out.println("1. ECB");
       System.out.println("2. CBC");
       boolean usarCbc = elegir(entrada, "Modo de operación", 2) == 2;
 
-      CifradorBloque cifrador = new AES(pedirHex(entrada, "Llave de AES", 32));
+      CifradorBloque cifrador = pedirCifrador(entrada, opcionCifrador);
       byte[] iv = usarCbc ? pedirIV(entrada, cifrador.tamanoBloque(), cifrar) : null;
       Path origen = Path.of(pedir(entrada, "Imagen de entrada (BMP, PNG o JPG)"));
       Path destino = pedirSalida(entrada);
@@ -56,6 +57,14 @@ public class Menu {
       }
       System.out.println("Opción inválida. Elige un número del menú.");
     }
+  }
+
+  private static CifradorBloque pedirCifrador(Scanner entrada, int opcion) {
+    return switch (opcion) {
+      case 1 -> new AES(pedirHex(entrada, "Llave de AES", 32));
+      case 2 -> new DES(pedirHex(entrada, "Llave de DES", 16));
+      default -> throw new IllegalArgumentException("Cifrador de bloque inválido.");
+    };
   }
 
   private static byte[] pedirIV(Scanner entrada, int tamano, boolean cifrar) {
