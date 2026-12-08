@@ -15,12 +15,13 @@ public class PruebaDES {
     probarValidaciones();
     probarModos();
     probarImagen();
-    System.out.println("DES: vectores FIPS 46-3/81 en ambos sentidos, validaciones, ECB/CBC e imagen 101 × 77.");
+    System.out.println("DES: vectores de Grabbe y FIPS 81 en ambos sentidos, paridad, validaciones e imagen 101 × 77 en ECB, CBC y CFB.");
   }
 
   private static void probarBloque() {
     HexFormat hex = HexFormat.of();
-    // Vector clásico de verificación DES (NBS SP 500-20 / FIPS 46).
+    // J. Orlin Grabbe, "The DES Algorithm Illustrated".
+    // https://www.orlingrabbe.com/des.htm
     byte[] llave = hex.parseHex("133457799bbcdff1");
     byte[] original = hex.parseHex("0123456789abcdef");
     byte[] cifrado = hex.parseHex("85e813540f0ab405");
@@ -32,6 +33,14 @@ public class PruebaDES {
     assert des.tamanoBloque() == 8 : "Tamaño de bloque DES";
     assert Arrays.equals(des.cifrarBloque(original), cifrado) : "Cifrado de bloque DES";
     assert Arrays.equals(des.descifrarBloque(cifrado), original) : "Descifrado de bloque DES";
+
+    byte[] llaveConParidadInvertida = llave.clone();
+    for (int i = 0; i < llaveConParidadInvertida.length; i++) {
+      llaveConParidadInvertida[i] ^= 1;
+    }
+    assert Arrays.equals(new DES(llaveConParidadInvertida).cifrarBloque(original), cifrado)
+        : "Invertir los ocho bits de paridad no cambia el cifrado";
+
     assert Arrays.equals(llave, copiaLlave) : "No debe modificar el arreglo de llave";
     assert Arrays.equals(original, copiaOriginal) : "No debe modificar el arreglo de bloque";
   }
@@ -64,7 +73,8 @@ public class PruebaDES {
   }
 
   private static void probarModos() {
-    // NIST FIPS 81, apéndice B ("Now is the time for all ").
+    // NIST FIPS 81, tablas B1 (ECB), C1 (CBC) y D3 (CFB-64).
+    // https://csrc.nist.gov/files/pubs/fips/81/final/docs/fips81.pdf
     HexFormat hex = HexFormat.of();
     CifradorBloque des = new DES(hex.parseHex("0123456789abcdef"));
     byte[] iv = hex.parseHex("1234567890abcdef");
@@ -77,6 +87,9 @@ public class PruebaDES {
     String cifradoCbc = "e5c7cdde872bf27c"
         + "43e934008c389c0f"
         + "683788499a7c05f6";
+    String cifradoCfb = "f3096249c7f46e51"
+        + "a69e839b1a92f784"
+        + "03467133898ea622";
 
     assert Arrays.equals(ECB.cifrar(hex.parseHex(original), des), hex.parseHex(cifradoEcb))
         : "Cifrado DES-ECB de los tres bloques FIPS 81";
@@ -87,6 +100,11 @@ public class PruebaDES {
         : "Cifrado DES-CBC de los tres bloques FIPS 81";
     assert Arrays.equals(CBC.descifrar(hex.parseHex(cifradoCbc), des, iv), hex.parseHex(original))
         : "Descifrado DES-CBC de los tres bloques FIPS 81";
+
+    assert Arrays.equals(CFB.cifrar(hex.parseHex(original), des, iv), hex.parseHex(cifradoCfb))
+        : "Cifrado DES-CFB-64 de los tres bloques FIPS 81";
+    assert Arrays.equals(CFB.descifrar(hex.parseHex(cifradoCfb), des, iv), hex.parseHex(original))
+        : "Descifrado DES-CFB-64 de los tres bloques FIPS 81";
 
     // Residuo de 5 bytes conservado sin cifrar según la regla del proyecto.
     byte[] originalConResiduo = hex.parseHex(original + "a1b2c3d4e5");
@@ -139,20 +157,31 @@ public class PruebaDES {
       HexFormat hex = HexFormat.of();
       CifradorBloque des = new DES(hex.parseHex("0123456789abcdef"));
       byte[] iv = hex.parseHex("1234567890abcdef");
-      for (boolean usarCbc : new boolean[] {false, true}) {
-        String modo = usarCbc ? "DES-CBC" : "DES-ECB";
-        byte[] cifrado = usarCbc ? CBC.cifrar(datos, des, iv) : ECB.cifrar(datos, des);
+      for (String modo : new String[] {"ECB", "CBC", "CFB"}) {
+        byte[] cifrado = switch (modo) {
+          case "ECB" -> ECB.cifrar(datos, des);
+          case "CBC" -> CBC.cifrar(datos, des, iv);
+          case "CFB" -> CFB.cifrar(datos, des, iv);
+          default -> throw new AssertionError(modo);
+        };
         Imagenes.guardar(cifrada, ancho, alto, cifrado);
         BufferedImage imagenCifrada = Imagenes.leer(cifrada);
         assert imagenCifrada.getWidth() == ancho && imagenCifrada.getHeight() == alto
             : modo + ": dimensiones de la imagen cifrada";
         assert (imagenCifrada.getRGB(0, 0) & 0xffffff) != (original.getRGB(0, 0) & 0xffffff)
             : modo + ": la salida cifrada cambia el primer píxel";
-        assert (imagenCifrada.getRGB(100, 76) & 0xffffff) == (original.getRGB(100, 76) & 0xffffff)
-            : modo + ": el último píxel corresponde a los tres bytes de residuo";
+        boolean cambioResiduo = (imagenCifrada.getRGB(100, 76) & 0xffffff)
+            != (original.getRGB(100, 76) & 0xffffff);
+        assert cambioResiduo == modo.equals("CFB")
+            : modo + ": solo CFB cambia el último píxel de tres bytes de residuo";
 
         byte[] rgbCifrado = Imagenes.extraerRGB(imagenCifrada);
-        byte[] descifrado = usarCbc ? CBC.descifrar(rgbCifrado, des, iv) : ECB.descifrar(rgbCifrado, des);
+        byte[] descifrado = switch (modo) {
+          case "ECB" -> ECB.descifrar(rgbCifrado, des);
+          case "CBC" -> CBC.descifrar(rgbCifrado, des, iv);
+          case "CFB" -> CFB.descifrar(rgbCifrado, des, iv);
+          default -> throw new AssertionError(modo);
+        };
         Imagenes.guardar(recuperada, ancho, alto, descifrado);
         BufferedImage resultado = ImageIO.read(recuperada.toFile());
         assert resultado.getWidth() == ancho && resultado.getHeight() == alto

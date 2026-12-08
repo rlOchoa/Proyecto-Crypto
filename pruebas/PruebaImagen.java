@@ -38,20 +38,31 @@ public class PruebaImagen {
       CifradorBloque aes = new AES(HexFormat.of().parseHex("2b7e151628aed2a6abf7158809cf4f3c"));
       // IV de ejemplo de NIST SP 800-38A, F.2.1.
       byte[] iv = HexFormat.of().parseHex("000102030405060708090a0b0c0d0e0f");
-      for (boolean usarCbc : new boolean[] {false, true}) {
-        String modo = usarCbc ? "CBC" : "ECB";
-        byte[] cifrado = usarCbc ? CBC.cifrar(datos, aes, iv) : ECB.cifrar(datos, aes);
+      for (String modo : new String[] {"ECB", "CBC", "CFB"}) {
+        byte[] cifrado = switch (modo) {
+          case "ECB" -> ECB.cifrar(datos, aes);
+          case "CBC" -> CBC.cifrar(datos, aes, iv);
+          case "CFB" -> CFB.cifrar(datos, aes, iv);
+          default -> throw new AssertionError(modo);
+        };
         Imagenes.guardar(cifrada, ancho, alto, cifrado);
         BufferedImage imagenCifrada = Imagenes.leer(cifrada);
         assert imagenCifrada.getWidth() == ancho && imagenCifrada.getHeight() == alto
             : modo + ": dimensiones de la imagen cifrada";
         assert (imagenCifrada.getRGB(0, 0) & 0xffffff) != (original.getRGB(0, 0) & 0xffffff)
             : modo + ": la salida cifrada cambia el primer píxel";
-        assert (imagenCifrada.getRGB(100, 76) & 0xffffff) == (original.getRGB(100, 76) & 0xffffff)
-            : modo + ": el último píxel corresponde a los tres bytes de residuo";
+        boolean cambioResiduo = (imagenCifrada.getRGB(100, 76) & 0xffffff)
+            != (original.getRGB(100, 76) & 0xffffff);
+        assert cambioResiduo == modo.equals("CFB")
+            : modo + ": solo CFB cambia el último píxel de tres bytes de residuo";
 
         byte[] rgbCifrado = Imagenes.extraerRGB(imagenCifrada);
-        byte[] descifrado = usarCbc ? CBC.descifrar(rgbCifrado, aes, iv) : ECB.descifrar(rgbCifrado, aes);
+        byte[] descifrado = switch (modo) {
+          case "ECB" -> ECB.descifrar(rgbCifrado, aes);
+          case "CBC" -> CBC.descifrar(rgbCifrado, aes, iv);
+          case "CFB" -> CFB.descifrar(rgbCifrado, aes, iv);
+          default -> throw new AssertionError(modo);
+        };
         Imagenes.guardar(recuperada, ancho, alto, descifrado);
         BufferedImage resultado = ImageIO.read(recuperada.toFile());
         assert resultado.getWidth() == ancho && resultado.getHeight() == alto
@@ -78,6 +89,6 @@ public class PruebaImagen {
       Files.deleteIfExists(entrada);
       Files.delete(carpeta);
     }
-    System.out.println("Imagen: ida y vuelta de 101 × 77 en ECB y CBC con los mismos píxeles RGB.");
+    System.out.println("Imagen: ida y vuelta de 101 × 77 en ECB, CBC y CFB con los mismos píxeles RGB.");
   }
 }

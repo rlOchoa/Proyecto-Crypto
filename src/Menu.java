@@ -20,10 +20,11 @@ public class Menu {
 
       System.out.println("1. ECB");
       System.out.println("2. CBC");
-      boolean usarCbc = elegir(entrada, "Modo de operación", 2) == 2;
+      System.out.println("3. CFB");
+      int modo = elegir(entrada, "Modo de operación", 3);
 
       CifradorBloque cifrador = pedirCifrador(entrada, opcionCifrador);
-      byte[] iv = usarCbc ? pedirIV(entrada, cifrador.tamanoBloque(), cifrar) : null;
+      byte[] iv = modo == 1 ? null : pedirIV(entrada, cifrador.tamanoBloque(), cifrar);
       Path origen = Path.of(pedir(entrada, "Imagen de entrada (BMP, PNG o JPG)"));
       Path destino = pedirSalida(entrada);
       if (origen.toAbsolutePath().normalize().equals(destino.toAbsolutePath().normalize())) {
@@ -32,12 +33,12 @@ public class Menu {
 
       BufferedImage imagen = Imagenes.leer(origen);
       byte[] datos = Imagenes.extraerRGB(imagen);
-      byte[] resultado;
-      if (usarCbc) {
-        resultado = cifrar ? CBC.cifrar(datos, cifrador, iv) : CBC.descifrar(datos, cifrador, iv);
-      } else {
-        resultado = cifrar ? ECB.cifrar(datos, cifrador) : ECB.descifrar(datos, cifrador);
-      }
+      byte[] resultado = switch (modo) {
+        case 1 -> cifrar ? ECB.cifrar(datos, cifrador) : ECB.descifrar(datos, cifrador);
+        case 2 -> cifrar ? CBC.cifrar(datos, cifrador, iv) : CBC.descifrar(datos, cifrador, iv);
+        case 3 -> cifrar ? CFB.cifrar(datos, cifrador, iv) : CFB.descifrar(datos, cifrador, iv);
+        default -> throw new IllegalArgumentException("Modo de operación inválido.");
+      };
       Imagenes.guardar(destino, imagen.getWidth(), imagen.getHeight(), resultado);
       System.out.println((cifrar ? "Imagen cifrada" : "Imagen descifrada") + " guardada en " + destino);
     } catch (IOException | IllegalArgumentException error) {
