@@ -1,14 +1,14 @@
 # Estado del Proyecto Crypto
 
-El menú permite cifrar y descifrar imágenes con AES-128 y DES en ECB, CBC y CFB. ECB deja visibles las figuras de color plano. CBC y CFB las ocultan.
+El menú permite cifrar y descifrar imágenes con AES-128, DES y Hill en ECB, CBC y CFB. ECB deja visibles las figuras de color plano. Con AES y DES, CBC y CFB las ocultan por completo. Con Hill, CBC y CFB también ocultan las figuras, pero dejan rayas en las zonas de color plano (ver Limitaciones).
 
 ## Términos
 
 | Término | Significado |
 | --- | --- |
 | Cifrador de bloque | Transformación que usa una llave para convertir un bloque en otro del mismo tamaño y permite invertir esa operación. |
-| Bloque | Secuencia del tamaño que fija el cifrador de bloque. AES trabaja con 16 bytes y DES con 8 bytes. |
-| Llave | Valor secreto que determina la transformación. La de AES-128 tiene 16 bytes y la de DES tiene 8 bytes. |
+| Bloque | Secuencia del tamaño que fija el cifrador de bloque. AES trabaja con 16 bytes, DES con 8 y Hill con 3 (un píxel RGB). |
+| Llave | Valor secreto que determina la transformación. La de AES-128 tiene 16 bytes, la de DES tiene 8 bytes y la de Hill es una matriz 3×3 invertible módulo 256. |
 | Modo de operación | Regla que aplica un cifrador de bloque a una secuencia de bytes. ECB trabaja con cada bloque completo por separado. |
 | Vector de inicialización (IV) | Valor inicial no secreto, del tamaño de un bloque, que necesitan modos como CBC y CFB. |
 | Residuo | Bytes finales que no completan un bloque. |
@@ -24,8 +24,9 @@ El menú permite cifrar y descifrar imágenes con AES-128 y DES en ECB, CBC y CF
 | `src/Imagenes.java`, `leer` | Abre la imagen con ImageIO. Reporta una ruta inexistente o una imagen ilegible. |
 | `src/Imagenes.java`, `extraerRGB` | Recorre de izquierda a derecha cada renglón, de arriba abajo. Escribe rojo, verde y azul de cada píxel en un arreglo. Omite alfa. En una imagen en escala de grises copia el nivel de gris a los tres canales, leído directo del raster porque `getRGB` aclararía los grises. |
 | `src/Imagenes.java`, `guardar` | Reconstruye una imagen `TYPE_INT_RGB` con el ancho y el alto originales. Elige PNG o BMP por la extensión de salida. Si la carpeta de salida no existe, lo dice con un mensaje claro. |
-| `src/Menu.java`, `main`, `elegir` y `pedirCifrador` | Lee con `Scanner` la operación, el cifrador de bloque (AES-128 o DES), el modo de operación (ECB, CBC o CFB) y la llave correspondiente. En CBC y CFB obtiene el IV antes de pedir las rutas de las imágenes. Rechaza que las rutas indiquen el mismo archivo. Encadena lectura, transformación de RGB y escritura. |
+| `src/Menu.java`, `main`, `elegir` y `pedirCifrador` | Lee con `Scanner` la operación, el cifrador de bloque (1. AES-128, 2. DES, 3. Hill), el modo de operación (ECB, CBC o CFB) y la llave correspondiente. En CBC y CFB obtiene el IV antes de pedir las rutas de las imágenes. Rechaza que las rutas indiquen el mismo archivo. Encadena lectura, transformación de RGB y escritura. |
 | `src/Menu.java`, `pedirHex` | Valida la longitud y los caracteres hexadecimales de la llave y del IV. Si la entrada es inválida, indica cuántos dígitos espera y vuelve a pedirla. Convierte una entrada válida a bytes. |
+| `src/Menu.java`, `pedirHill` y `pedirRenglonHill` | Piden la matriz de Hill en tres renglones de tres enteros entre 0 y 255. Repiten un renglón inválido y, si el constructor rechaza la matriz, muestran el motivo y piden los tres renglones otra vez. |
 | `src/Menu.java`, `pedirSalida` | Pide la ruta de la imagen de salida y la vuelve a pedir si no termina en `.png` o `.bmp`. |
 | `src/GenerarEjemplos.java`, `main` | Genera cinco PNG con colores planos, degradado, patrón repetido y tamaños de 101×77 y 4×4. |
 
@@ -53,6 +54,15 @@ DES funciona en ECB, CBC y CFB. Su bloque de 8 bytes da un segmento de 64 bits e
 4. **Permutación final.** Al concluir las 16 rondas se invierten las mitades (`R16 || L16`) y se aplica `PERMUTACION_FINAL`, inversa de la permutación inicial.
 5. **Cifrado y descifrado.** `cifrarBloque` y `descifrarBloque` comparten `procesarBloque`; al descifrar simplemente se recorren las 16 subllaves en orden inverso (de la 15 a la 0).
 
+## Hill paso a paso
+
+Cada canal RGB es un byte con 256 valores posibles. Hill trabaja módulo 256 para que el producto de la matriz por un píxel devuelva tres valores que caben en los mismos tres bytes. Así entrega bloques de bytes como AES y DES y comparte sus modos de operación, incluido el XOR de CBC y CFB. `tamanoBloque` devuelve 3 y cada píxel RGB ocupa exactamente un bloque.
+
+1. **Validación.** El constructor en `src/Hill.java` copia los nueve enteros entre 0 y 255. Calcula el determinante con los cofactores del primer renglón. Para que tenga inverso módulo 256, el determinante debe ser coprimo con 256. Como 256 es potencia de 2, basta comprobar que el determinante sea impar.
+2. **Inverso del determinante.** En `src/Hill.java`, `inversoMultiplicativo` aplica Euclides extendido a 256 y al determinante reducido. Actualiza los restos y el coeficiente del determinante en cada división. Cuando el último resto distinto de cero es 1, ese coeficiente reducido módulo 256 es el inverso multiplicativo.
+3. **Adjunta e inversa.** En `src/Hill.java`, `adjunta` calcula los cofactores y los coloca transpuestos. El constructor multiplica cada entrada de la adjunta por el inverso del determinante y usa `normalizar` para llevarla al intervalo de 0 a 255.
+4. **Cifrado y descifrado.** En `src/Hill.java`, `cifrarBloque` llama a `multiplicar` con la llave, y `descifrarBloque` lo llama con la inversa. `multiplicar` toma los tres bytes RGB como vector columna, multiplica cada renglón de la matriz por ese vector y reduce cada suma módulo 256.
+
 ## CBC paso a paso
 
 En `src/CBC.java`, `cifrar` y `descifrar` llaman a `transformar`. Ese método valida que el IV mida un bloque, copia los datos y procesa solo los bloques completos. La copia conserva el residuo tal como llegó.
@@ -60,11 +70,11 @@ En `src/CBC.java`, `cifrar` y `descifrar` llaman a `transformar`. Ese método va
 1. **Cifrado.** `transformar` llama a `aplicarXor` para combinar el bloque original con el IV en el primer bloque y con el bloque cifrado anterior en los siguientes. Luego llama a `cifrarBloque` del cifrador de bloque y guarda el resultado.
 2. **Descifrado.** `transformar` llama primero a `descifrarBloque`. Luego `aplicarXor` recupera el bloque original con el IV o con el bloque cifrado anterior, que se toma de los datos de entrada.
 
-En ECB dos bloques originales iguales producen el mismo bloque cifrado con la misma llave. En CBC el XOR cambia la entrada del cifrador según el encadenamiento, por eso las regiones de color plano pierden el patrón visible en ECB.
+En ECB dos bloques originales iguales producen el mismo bloque cifrado con la misma llave. En CBC la entrada del cifrador depende del bloque previo a través del XOR, incluso en zonas de color plano.
 
 ## CFB paso a paso
 
-En `src/CFB.java`, `cifrar` y `descifrar` llaman a `transformar`. El segmento tiene el tamaño del bloque del cifrador (CFB-128 con AES-128 y CFB-64 con DES).
+En `src/CFB.java`, `cifrar` y `descifrar` llaman a `transformar`. El segmento tiene el tamaño del bloque del cifrador (CFB-128 con AES-128, CFB-64 con DES y CFB-24 con Hill).
 
 1. **Inicio.** `transformar` toma el tamaño de `CifradorBloque.tamanoBloque`, valida que el IV mida un bloque y lo usa como bloque inicial (`C₀ = IV`).
 2. **Cifrado.** `transformar` llama a `cifrarBloque` sobre el bloque cifrado anterior para obtener un bloque de flujo. Lo combina con el bloque original mediante XOR (`Cᵢ = Pᵢ XOR E(Cᵢ₋₁)`). El bloque de la salida alimenta el siguiente paso.
@@ -73,10 +83,10 @@ En `src/CFB.java`, `cifrar` y `descifrar` llaman a `transformar`. El segmento ti
 
 ## Manejo del IV en CBC y CFB
 
-En `src/Menu.java`, `pedirIV` ofrece generar el IV con `SecureRandom` o capturarlo al cifrar, e imprime en hexadecimal el IV usado en cualquiera de las dos opciones. Al descifrar pide ese mismo IV. La captura usa `pedirHex` con dos dígitos por byte del bloque (32 en AES-128 y 16 en DES). ECB funciona sin IV.
+En `src/Menu.java`, `pedirIV` ofrece generar el IV con `SecureRandom` o capturarlo al cifrar, e imprime en hexadecimal el IV usado en cualquiera de las dos opciones. Al descifrar pide ese mismo IV. La captura usa `pedirHex` con dos dígitos por byte del bloque (32 en AES-128, 16 en DES y 6 en Hill). ECB funciona sin IV.
 
 ## Limitaciones y pendientes
 
-- ECB y CBC conservan el residuo sin cifrar. CFB lo cifra con los primeros bytes del último bloque de flujo. Los tres modos mantienen el tamaño sin agregar relleno.
+- ECB y CBC conservan el residuo sin cifrar. CFB lo cifra con los primeros bytes del último bloque de flujo. Los tres modos mantienen el tamaño sin agregar relleno. En Hill siempre se procesan bloques completos porque cada bloque es un píxel RGB.
 - Se recuperan las dimensiones y los valores RGB leídos. La transparencia se descarta y la salida usa PNG o BMP para conservar los bytes que produce el modo de operación.
-- Falta el cifrador de bloque Hill. Trabajará con un bloque de tres bytes y una matriz invertible módulo 256.
+- Con Hill, CBC y CFB dejan rayas en las zonas de color plano. Ahí el píxel original no cambia, así que cada bloque cifrado sale siempre de la misma función aplicada al anterior (`Cᵢ = K·(P ⊕ Cᵢ₋₁)` en CBC y `Cᵢ = P ⊕ K·Cᵢ₋₁` en CFB) y la secuencia acaba repitiéndose. Con AES o DES ese ciclo es tan largo que no se nota. Con Hill es corto: multiplicar módulo 256 y hacer XOR hacen que cada bit de la salida dependa solo de ese bit y de los menores de la entrada, y el ciclo mide a lo mucho 896 píxeles. Con la matriz del README y el IV `123456`, en `ejemplos/colores-planos.png`, la secuencia se repite cada 896 píxeles. Es una debilidad de Hill, no un error de los modos. No se corrige porque Hill debe compartir los mismos modos que AES y DES.
