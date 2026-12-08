@@ -31,7 +31,7 @@ Si cifras con CBC o CFB, elige `1` para generar un vector de inicialización (IV
 
 Introduce la ruta de una imagen BMP, PNG o JPG, como `ejemplos/colores-planos.png`. Da una ruta de salida con extensión `.png` o `.bmp`, por ejemplo `salidas/colores-cifrados.png`. Para recuperar los píxeles RGB, elige descifrar con la misma llave y el mismo modo, usa `salidas/colores-cifrados.png` como entrada y guarda en `salidas/colores-recuperados.png`.
 
-Se conservan las dimensiones. ECB deja visibles las figuras de color plano; CBC y CFB las ocultan. Con Hill, CBC y CFB dejan además rayas en las zonas de color plano, una debilidad de Hill explicada en el documento de estado. ECB y CBC conservan sin cifrar el residuo, es decir, los bytes finales que no completan un bloque. CFB también cifra esos bytes. El canal alfa se descarta al leer la imagen.
+Se conservan las dimensiones. En la imagen de colores planos, ECB deja visibles las figuras; CBC y CFB las disimulan. Con Hill, CBC y CFB dejan además rayas en el fondo, una debilidad de Hill explicada en el documento de estado. ECB y CBC conservan sin cifrar el residuo, es decir, los bytes finales que no completan un bloque. CFB también cifra esos bytes. El canal alfa se descarta al leer la imagen.
 
 ## Generar las imágenes de ejemplo
 
