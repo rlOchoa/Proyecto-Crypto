@@ -16,7 +16,8 @@ public class Menu {
 
       System.out.println("1. AES-128");
       System.out.println("2. DES");
-      int opcionCifrador = elegir(entrada, "Cifrador de bloque", 2);
+      System.out.println("3. Hill");
+      int opcionCifrador = elegir(entrada, "Cifrador de bloque", 3);
 
       System.out.println("1. ECB");
       System.out.println("2. CBC");
@@ -64,8 +65,46 @@ public class Menu {
     return switch (opcion) {
       case 1 -> new AES(pedirHex(entrada, "Llave de AES", 32));
       case 2 -> new DES(pedirHex(entrada, "Llave de DES", 16));
+      case 3 -> pedirHill(entrada);
       default -> throw new IllegalArgumentException("Cifrador de bloque inválido.");
     };
+  }
+
+  private static Hill pedirHill(Scanner entrada) {
+    while (true) {
+      int[][] matriz = new int[3][];
+      for (int r = 0; r < matriz.length; r++) {
+        matriz[r] = pedirRenglonHill(entrada, r + 1);
+      }
+      try {
+        return new Hill(matriz);
+      } catch (IllegalArgumentException error) {
+        System.out.println(error.getMessage());
+      }
+    }
+  }
+
+  private static int[] pedirRenglonHill(Scanner entrada, int numero) {
+    String mensaje = "Renglón " + numero + " (3 enteros de 0 a 255 separados por espacios)";
+    while (true) {
+      String[] valores = pedir(entrada, mensaje).split("\\s+");
+      if (valores.length == 3) {
+        try {
+          int[] renglon = new int[3];
+          for (int c = 0; c < renglon.length; c++) {
+            renglon[c] = Integer.parseInt(valores[c]);
+          }
+          if (0 <= renglon[0] && renglon[0] <= 255
+              && 0 <= renglon[1] && renglon[1] <= 255
+              && 0 <= renglon[2] && renglon[2] <= 255) {
+            return renglon;
+          }
+        } catch (NumberFormatException error) {
+          // El mensaje es el mismo para un entero inválido o fuera de rango.
+        }
+      }
+      System.out.println("Renglón inválido. Escribe 3 enteros de 0 a 255 separados por espacios.");
+    }
   }
 
   private static byte[] pedirIV(Scanner entrada, int tamano, boolean cifrar) {
