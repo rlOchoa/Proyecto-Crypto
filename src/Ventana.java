@@ -273,6 +273,10 @@ public class Ventana {
     if (recuperada.imagen != null) {
       actualizarValidacion();
     }
+    if (imagen.getColorModel().hasAlpha()) {
+      JOptionPane.showMessageDialog(marco, "La imagen tiene canal alfa. La transparencia se ignora: solo se cifran"
+          + " los bytes RGB.", "Aviso", JOptionPane.WARNING_MESSAGE);
+    }
   }
 
   private void abrirCifrada() throws IOException {
@@ -415,10 +419,15 @@ public class Ventana {
         throw new IllegalArgumentException("La imagen de salida no puede ser una de las que abriste.");
       }
     }
+    if (guardarRSA && !esRSA(destino)) {
+      throw new IllegalArgumentException("La ruta de salida debe terminar en .rsa.");
+    }
+    // También cubre un enlace a una de las imágenes abiertas: el archivo existe y se pregunta.
+    if (Files.exists(destino) && JOptionPane.showConfirmDialog(marco, destino.getFileName() + " ya existe. ¿Quieres reemplazarlo?",
+        "Guardar", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+      return;
+    }
     if (guardarRSA) {
-      if (!esRSA(destino)) {
-        throw new IllegalArgumentException("La ruta de salida debe terminar en .rsa.");
-      }
       llaveCifrada.guardar(destino, cifradoRSA.ancho(), cifradoRSA.alto(), cifradoRSA.cifrado());
     } else {
       Imagenes.guardar(destino, imagen.ancho(), imagen.alto(), imagen.datos());

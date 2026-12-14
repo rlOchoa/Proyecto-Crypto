@@ -1,4 +1,5 @@
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
@@ -25,6 +26,7 @@ public class PruebaImagen {
     Path cifrada = carpeta.resolve("cifrada.bmp");
     Path recuperada = carpeta.resolve("recuperada.png");
     Path grisPng = carpeta.resolve("gris.png");
+    Path noImagen = carpeta.resolve("texto.png");
     try {
       ImageIO.write(original, "png", entrada.toFile());
       BufferedImage imagen = Imagenes.leer(entrada);
@@ -82,13 +84,29 @@ public class PruebaImagen {
       ImageIO.write(gris, "png", grisPng.toFile());
       byte[] nivel = Imagenes.extraerRGB(Imagenes.leer(grisPng));
       assert nivel[0] == 100 && nivel[1] == 100 && nivel[2] == 100 : "Gris leído sin aclarar";
+
+      // La ventana muestra el mensaje de estos errores y sigue abierta.
+      esperarError(carpeta.resolve("no-existe.png"), "La imagen no existe");
+      Files.writeString(noImagen, "esto no es una imagen");
+      esperarError(noImagen, "No se pudo leer la imagen");
     } finally {
+      Files.deleteIfExists(noImagen);
       Files.deleteIfExists(grisPng);
       Files.deleteIfExists(recuperada);
       Files.deleteIfExists(cifrada);
       Files.deleteIfExists(entrada);
       Files.delete(carpeta);
     }
-    System.out.println("Imagen: ida y vuelta de 101 × 77 en ECB, CBC y CFB con los mismos píxeles RGB.");
+    System.out.println("Imagen: ida y vuelta de 101 × 77 en ECB, CBC y CFB con los mismos píxeles RGB,"
+        + " y error claro al abrir un archivo que no existe o que no es imagen.");
+  }
+
+  private static void esperarError(Path ruta, String mensaje) {
+    try {
+      Imagenes.leer(ruta);
+      assert false : "Se esperaba IOException al leer " + ruta;
+    } catch (IOException error) {
+      assert error.getMessage().startsWith(mensaje) : error.getMessage();
+    }
   }
 }
