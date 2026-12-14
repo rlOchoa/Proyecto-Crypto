@@ -9,10 +9,14 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
@@ -27,11 +31,12 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 public class Ventana {
   private enum Algoritmo {
-    AES("AES-128", 16), DES("DES", 8), HILL("Hill", 3);
+    AES("AES-128", 16), DES("DES", 8), HILL("Hill", 3), RSA("RSA", 0);
 
     private final String nombre;
     private final int tamanoBloque;
@@ -67,11 +72,21 @@ public class Ventana {
   private final JTextField llaveAES = new JTextField(32);
   private final JTextField llaveDES = new JTextField(16);
   private final JTextField[] llaveHill = {new JTextField(11), new JTextField(11), new JTextField(11)};
+  private final JTextField p = new JTextField("61", 10);
+  private final JTextField q = new JTextField("53", 10);
+  private final JTextField e = new JTextField("17", 10);
+  private final JLabel valoresRSA = new JLabel();
+  private final JLabel avisoRSA = new JLabel();
+  private final ArrayList<JButton> botones = new ArrayList<>();
   private final JTextField iv = new JTextField(32);
+  private final JButton generarIV = boton("Generar", () -> generarHex(iv, algoritmoActual().tamanoBloque));
   // Uno solo, para que cada diálogo abra en la última carpeta usada.
   private final JFileChooser selector = new JFileChooser(".");
   private Path rutaOriginal;
   private Path rutaCifrada;
+  private RSA.Archivo cifradoRSA;
+  // Se guarda con la llave del cifrado, aunque después cambien p, q y e.
+  private RSA llaveCifrada;
 
   public static void main(String[] args) {
     SwingUtilities.invokeLater(() -> new Ventana().marco.setVisible(true));
@@ -88,8 +103,8 @@ public class Ventana {
     acciones.add(boton("Cifrar", this::cifrar));
     acciones.add(boton("Abrir cifrada", this::abrirCifrada));
     acciones.add(boton("Descifrar", this::descifrar));
-    acciones.add(boton("Guardar cifrada", () -> guardar(cifrada.imagen, "Abre o cifra una imagen primero.")));
-    acciones.add(boton("Guardar recuperada", () -> guardar(recuperada.imagen, "Descifra una imagen primero.")));
+    acciones.add(boton("Guardar cifrada", () -> guardar(cifrada, "Abre o cifra una imagen primero.")));
+    acciones.add(boton("Guardar recuperada", () -> guardar(recuperada, "Descifra una imagen primero.")));
     controles.add(acciones);
     JPanel detalles = new JPanel(new FlowLayout(FlowLayout.LEFT));
     detalles.add(detallesOriginal);
@@ -129,15 +144,8 @@ public class Ventana {
     opciones.add(modo);
     opciones.add(etiqueta("IV", iv));
     opciones.add(iv);
-    JButton generarIV = boton("Generar", () -> generarHex(iv, algoritmoActual().tamanoBloque));
     opciones.add(generarIV);
-    iv.setEnabled(false);
-    generarIV.setEnabled(false);
-    modo.addActionListener(evento -> {
-      boolean usaIV = !"ECB".equals(modo.getSelectedItem());
-      iv.setEnabled(usaIV);
-      generarIV.setEnabled(usaIV);
-    });
+    modo.addActionListener(evento -> actualizarModo());
     panel.add(opciones);
 
     CardLayout tarjetas = new CardLayout();
@@ -145,10 +153,22 @@ public class Ventana {
     llaves.add(tarjetaHex("Llave de AES", llaveAES, 16), Algoritmo.AES.name());
     llaves.add(tarjetaHex("Llave de DES", llaveDES, 8), Algoritmo.DES.name());
     llaves.add(tarjetaHill(), Algoritmo.HILL.name());
-    algoritmo.addActionListener(evento -> tarjetas.show(llaves, algoritmoActual().name()));
+    llaves.add(tarjetaRSA(), Algoritmo.RSA.name());
+    algoritmo.addActionListener(evento -> {
+      tarjetas.show(llaves, algoritmoActual().name());
+      actualizarModo();
+    });
+    actualizarModo();
     panel.add(llaves);
 
     return panel;
+  }
+
+  private void actualizarModo() {
+    modo.setEnabled(algoritmoActual() != Algoritmo.RSA);
+    boolean usaIV = modo.isEnabled() && !"ECB".equals(modo.getSelectedItem());
+    iv.setEnabled(usaIV);
+    generarIV.setEnabled(usaIV);
   }
 
   private JPanel tarjetaHex(String nombre, JTextField campo, int bytesLlave) {
@@ -177,6 +197,32 @@ public class Ventana {
     return tarjeta;
   }
 
+  private JPanel tarjetaRSA() {
+    JPanel tarjeta = new JPanel(new BorderLayout());
+    JPanel campos = new JPanel(new FlowLayout(FlowLayout.LEFT));
+    campos.add(etiqueta("p", p));
+    campos.add(p);
+    campos.add(etiqueta("q", q));
+    campos.add(q);
+    campos.add(etiqueta("e", e));
+    campos.add(e);
+    campos.add(boton("Generar", this::generarRSA));
+    campos.add(avisoRSA);
+    tarjeta.add(campos, BorderLayout.NORTH);
+    tarjeta.add(valoresRSA, BorderLayout.CENTER);
+    generarRSA();
+    return tarjeta;
+  }
+
+  private RSA generarRSA() {
+    valoresRSA.setText(" ");
+    RSA rsa = leerRSA(p.getText(), q.getText(), e.getText());
+    BigInteger phi = entero(p.getText(), "p").subtract(BigInteger.ONE)
+        .multiply(entero(q.getText(), "q").subtract(BigInteger.ONE));
+    valoresRSA.setText("n = " + rsa.n() + "    φ(n) = " + phi + "    d = " + rsa.d());
+    return rsa;
+  }
+
   private JLabel etiqueta(String texto, Component campo) {
     JLabel etiqueta = new JLabel(texto);
     etiqueta.setLabelFor(campo);
@@ -185,17 +231,22 @@ public class Ventana {
 
   private JButton boton(String texto, Accion accion) {
     JButton boton = new JButton(texto);
+    botones.add(boton);
     boton.addActionListener(evento -> {
       try {
         accion.ejecutar();
       } catch (IllegalArgumentException | IOException error) {
-        // El mensaje de FileSystemException es solo la ruta.
-        String mensaje = error instanceof FileSystemException
-            ? "No se pudo usar el archivo: " + error.getMessage() : error.getMessage();
-        JOptionPane.showMessageDialog(marco, mensaje, "Error", JOptionPane.ERROR_MESSAGE);
+        mostrarError(error);
       }
     });
     return boton;
+  }
+
+  private void mostrarError(Throwable error) {
+    // El mensaje de FileSystemException es solo la ruta.
+    String mensaje = error instanceof FileSystemException
+        ? "No se pudo usar el archivo: " + error.getMessage() : error.getMessage();
+    JOptionPane.showMessageDialog(marco, mensaje, "Error", JOptionPane.ERROR_MESSAGE);
   }
 
   private void generarHex(JTextField campo, int cantidad) {
@@ -225,25 +276,56 @@ public class Ventana {
   }
 
   private void abrirCifrada() throws IOException {
-    JFileChooser selector = selector("Imágenes PNG o BMP", "png", "bmp");
+    JFileChooser selector = selector("PNG, BMP o RSA", "png", "bmp", "rsa");
     if (selector.showOpenDialog(marco) == JFileChooser.APPROVE_OPTION) {
       Path ruta = selector.getSelectedFile().toPath();
-      cifrada.cargar(Imagenes.leer(ruta));
+      if (esRSA(ruta)) {
+        RSA rsa = generarRSA();
+        mostrarRSA(rsa, rsa.leer(ruta));
+      } else {
+        cifrada.cargar(Imagenes.leer(ruta));
+        cifradoRSA = null;
+      }
       rutaCifrada = ruta;
       limpiarRecuperada();
     }
+  }
+
+  private boolean esRSA(Path ruta) {
+    return ruta.toString().toLowerCase(Locale.ROOT).endsWith(".rsa");
+  }
+
+  private void mostrarRSA(RSA rsa, RSA.Archivo archivo) {
+    cifrada.cargar(RSA.vistaPrevia(archivo.cifrado(), archivo.ancho()));
+    cifradoRSA = archivo;
+    llaveCifrada = rsa;
   }
 
   private void cifrar() {
     if (original.imagen == null) {
       throw new IllegalArgumentException("Abre una imagen original primero.");
     }
+    if (algoritmoActual() == Algoritmo.RSA) {
+      trabajarRSA(true);
+      return;
+    }
     cifrada.mostrar(transformar(original.imagen, true));
+    cifradoRSA = null;
     rutaCifrada = null;
     limpiarRecuperada();
   }
 
   private void descifrar() {
+    if (algoritmoActual() == Algoritmo.RSA) {
+      if (cifradoRSA == null) {
+        throw new IllegalArgumentException("Cifra con RSA o abre un .rsa primero.");
+      }
+      trabajarRSA(false);
+      return;
+    }
+    if (cifradoRSA != null) {
+      throw new IllegalArgumentException("La cifrada es de RSA. Elige RSA para descifrarla.");
+    }
     if (cifrada.imagen == null) {
       throw new IllegalArgumentException("Abre o cifra una imagen primero.");
     }
@@ -251,11 +333,56 @@ public class Ventana {
     actualizarValidacion();
   }
 
+  private void trabajarRSA(boolean cifrar) {
+    RSA rsa = generarRSA();
+    Imagen entrada = original.imagen;
+    RSA.Archivo archivo = cifradoRSA;
+    ocupadoRSA(true);
+    new SwingWorker<byte[], Void>() {
+      @Override
+      protected byte[] doInBackground() {
+        return cifrar ? rsa.cifrar(entrada.datos()) : descifrarRSA(rsa, archivo);
+      }
+
+      @Override
+      protected void done() {
+        ocupadoRSA(false);
+        try {
+          byte[] datos = get();
+          if (cifrar) {
+            mostrarRSA(rsa, new RSA.Archivo(entrada.ancho(), entrada.alto(), datos));
+            rutaCifrada = null;
+            limpiarRecuperada();
+          } else {
+            recuperada.mostrar(new Imagen(archivo.ancho(), archivo.alto(), datos));
+            actualizarValidacion();
+          }
+        } catch (ExecutionException error) {
+          mostrarError(error.getCause());
+        } catch (InterruptedException error) {
+          Thread.currentThread().interrupt();
+          mostrarError(error);
+        }
+      }
+    }.execute();
+  }
+
+  private void ocupadoRSA(boolean ocupado) {
+    botones.forEach(boton -> boton.setEnabled(!ocupado));
+    algoritmo.setEnabled(!ocupado);
+    p.setEnabled(!ocupado);
+    q.setEnabled(!ocupado);
+    e.setEnabled(!ocupado);
+    avisoRSA.setText(ocupado ? "Trabajando con RSA…" : "");
+    actualizarModo();
+  }
+
   private Imagen transformar(Imagen entrada, boolean cifrar) {
     CifradorBloque cifrador = switch (algoritmoActual()) {
       case AES -> new AES(leerHex(llaveAES.getText(), 32, "Llave de AES"));
       case DES -> new DES(leerHex(llaveDES.getText(), 16, "Llave de DES"));
       case HILL -> leerHill(new String[] {llaveHill[0].getText(), llaveHill[1].getText(), llaveHill[2].getText()});
+      case RSA -> throw new IllegalArgumentException("RSA no usa modos de operación.");
     };
     String modoElegido = modo.getItemAt(modo.getSelectedIndex());
     byte[] vector = "ECB".equals(modoElegido) ? null : leerHex(iv.getText(), 2 * cifrador.tamanoBloque(), "IV");
@@ -271,11 +398,14 @@ public class Ventana {
     return selector;
   }
 
-  private void guardar(Imagen imagen, String mensaje) throws IOException {
+  private void guardar(PanelImagen panel, String mensaje) throws IOException {
+    Imagen imagen = panel.imagen;
     if (imagen == null) {
       throw new IllegalArgumentException(mensaje);
     }
-    JFileChooser selector = selector("Imágenes PNG o BMP", "png", "bmp");
+    boolean guardarRSA = panel == cifrada && cifradoRSA != null;
+    JFileChooser selector = guardarRSA ? selector("Archivo RSA", "rsa")
+        : selector("Imágenes PNG o BMP", "png", "bmp");
     if (selector.showSaveDialog(marco) != JFileChooser.APPROVE_OPTION) {
       return;
     }
@@ -285,7 +415,14 @@ public class Ventana {
         throw new IllegalArgumentException("La imagen de salida no puede ser una de las que abriste.");
       }
     }
-    Imagenes.guardar(destino, imagen.ancho(), imagen.alto(), imagen.datos());
+    if (guardarRSA) {
+      if (!esRSA(destino)) {
+        throw new IllegalArgumentException("La ruta de salida debe terminar en .rsa.");
+      }
+      llaveCifrada.guardar(destino, cifradoRSA.ancho(), cifradoRSA.alto(), cifradoRSA.cifrado());
+    } else {
+      Imagenes.guardar(destino, imagen.ancho(), imagen.alto(), imagen.datos());
+    }
   }
 
   private void limpiarRecuperada() {
@@ -373,6 +510,25 @@ public class Ventana {
       throw new IllegalArgumentException(nombre + ": escribe " + digitos + " dígitos hexadecimales.");
     }
     return HexFormat.of().parseHex(valor);
+  }
+
+  static RSA leerRSA(String p, String q, String e) {
+    return RSA.desdePrimos(entero(p, "p"), entero(q, "q"), entero(e, "e"));
+  }
+
+  private static BigInteger entero(String texto, String nombre) {
+    try {
+      return new BigInteger(texto.strip());
+    } catch (NumberFormatException error) {
+      throw new IllegalArgumentException(nombre + ": escribe un entero.", error);
+    }
+  }
+
+  static byte[] descifrarRSA(RSA rsa, RSA.Archivo archivo) {
+    if (archivo.cifrado().length != (long) archivo.ancho() * archivo.alto() * 3 * rsa.tamanoBloque()) {
+      throw new IllegalArgumentException("La llave y el archivo no coinciden. Escribe p, q y e como al cifrar.");
+    }
+    return rsa.descifrar(archivo.cifrado());
   }
 
   static Hill leerHill(String[] renglones) {
