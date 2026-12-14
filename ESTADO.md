@@ -27,7 +27,7 @@ La ventana permite cifrar y descifrar imágenes con AES-128, DES y Hill en ECB, 
 | `src/Imagenes.java`, `guardar` | Reconstruye una imagen `TYPE_INT_RGB` con el ancho y el alto originales. Elige PNG o BMP por la extensión de salida. Si la carpeta de salida no existe, lo dice con un mensaje claro. |
 | `src/Imagenes.java`, `construir` | Arma una imagen `TYPE_INT_RGB` del ancho y el alto dados a partir de los bytes RGB, renglón por renglón. La usan `guardar` y los paneles de la ventana. |
 | `src/Ventana.java`, `main`, el constructor y `actualizarModo` | Abren la ventana en el hilo de Swing. Arriba van los botones, los datos de la original y el combo de AES-128, DES, Hill y RSA. Cada algoritmo tiene su tarjeta en un `CardLayout`. Con RSA se desactivan el modo y el IV. El IV solo se activa en CBC y CFB. En medio están los paneles Original, Cifrada y Recuperada. Abajo se ven el píxel bajo el cursor y la validación. |
-| `src/Ventana.java`, `abrirOriginal` y `abrirCifrada` | La original admite BMP, PNG, JPG y JPEG. Se muestran su ruta, ancho × alto y tamaño en bytes con `Files.size`. La cifrada admite PNG y BMP con `Imagenes.leer` o un `.rsa` con `RSA.leer` y la llave escrita. En ese caso se conserva el `RSA.Archivo` y `mostrarRSA` carga la vista previa en el centro. |
+| `src/Ventana.java`, `abrirOriginal` y `abrirCifrada` | La original admite BMP, PNG, JPG y JPEG. Se muestran su ruta, ancho × alto y tamaño en bytes con `Files.size`. Si la original trae canal alfa, un aviso dice que la transparencia se ignora. La cifrada admite PNG y BMP con `Imagenes.leer` o un `.rsa` con `RSA.leer` y la llave escrita. En ese caso se conserva el `RSA.Archivo` y `mostrarRSA` carga la vista previa en el centro. |
 | `src/Ventana.java`, `cifrar`, `descifrar` y `transformar` | Se cifra la original y se descifra la cifrada en memoria. Con AES-128, DES o Hill, `transformar` lee la llave y el IV si hace falta y llama a `aplicarModo`. Con RSA se cifra en segundo plano y se descifran los bytes del archivo. Si se elige otro algoritmo para un archivo RSA o RSA para una imagen cifrada, se muestra un error. |
 | `src/Ventana.java`, `tarjetaRSA` y `generarRSA` | La tarjeta inicia con p = 61, q = 53 y e = 17. "Generar" muestra n, φ(n) y d en decimal. Al cifrar, descifrar o abrir con RSA se vuelve a leer la llave y se actualizan los tres valores. Con una llave inválida los tres valores se borran. |
 | `src/Ventana.java`, `leerRSA` | Quita los espacios de los extremos y lee p, q y e como enteros decimales. Indica qué campo está mal escrito y deja la validación de la llave a `RSA.desdePrimos`. |
@@ -36,7 +36,7 @@ La ventana permite cifrar y descifrar imágenes con AES-128, DES y Hill en ECB, 
 | `src/Ventana.java`, `leerHex` | Quita los espacios de los extremos y exige el número exacto de dígitos hexadecimales: 32 en la llave de AES-128, 16 en la de DES y dos por byte del bloque en el IV. Si no, el mensaje dice cuántos dígitos espera. |
 | `src/Ventana.java`, `leerHill` | Lee tres renglones de tres enteros de 0 a 255 separados por espacios. Un renglón inválido da un mensaje con su número. Después crea el `Hill`, cuyo constructor rechaza un determinante par. |
 | `src/Ventana.java`, `aplicarModo` | Llama a ECB, CBC o CFB para cifrar o descifrar según el modo elegido. |
-| `src/Ventana.java`, `guardar` | Guarda los bytes cifrados de RSA en `.rsa` con `RSA.guardar` y la llave con que se cifraron o abrieron, aunque después cambien p, q y e. Las demás cifradas y cualquier recuperada se guardan en `.png` o `.bmp` con `Imagenes.guardar`. Rechaza la ruta absoluta normalizada de la original o de la cifrada abiertas. El mismo `JFileChooser` recuerda la última carpeta. |
+| `src/Ventana.java`, `guardar` | Guarda los bytes cifrados de RSA en `.rsa` con `RSA.guardar` y la llave con que se cifraron o abrieron, aunque después cambien p, q y e. Las demás cifradas y cualquier recuperada se guardan en `.png` o `.bmp` con `Imagenes.guardar`. Rechaza la ruta absoluta normalizada de la original o de la cifrada abiertas. Si el archivo de salida ya existe, pregunta antes de reemplazarlo. El mismo `JFileChooser` recuerda la última carpeta. |
 | `src/Ventana.java`, `actualizarValidacion` y `contarDiferentes` | Tras descifrar, calculan el SHA-256 de los bytes RGB de la original y de la recuperada, dicen si coinciden y cuántos píxeles de cuántos difieren. Si las dimensiones no son iguales, lo dicen en lugar del conteo. Sin original abierta, solo muestran el hash de la recuperada. |
 | `src/Ventana.java`, `PanelImagen` | Muestra una imagen a tamaño natural dentro de un `JScrollPane`. Pinta los bytes RGB con `Imagenes.construir`, así que la transparencia no se ve, igual que no se cifra. Al mover el cursor, `mostrarPixel` lee el RGB de los bytes del panel, no de `getRGB`, para que coincida con lo que se cifra. |
 | `src/Ventana.java`, `boton` | Crea cada botón. Si su acción lanza un error de llave, IV, archivo o ruta, lo muestra con `JOptionPane` y la ventana sigue abierta. |
@@ -143,20 +143,29 @@ Son deliberadas. Conviene no "arreglarlas" sin hablarlo antes.
 ## Limitaciones conocidas
 
 - ECB y CBC dejan sin cifrar los últimos bytes que no completan un bloque. Pueden ser canales sueltos o píxeles enteros (en 101×77 con AES o DES es un píxel completo). Con Hill nunca hay residuo porque cada píxel RGB es un bloque completo.
-- El canal alfa se ignora. La transparencia se pierde y el programa no avisa.
+- El canal alfa se ignora. La transparencia se pierde. Al abrir una original con canal alfa, la ventana avisa.
 - La llave y el IV no se guardan dentro de la imagen cifrada. Hay que anotarlos aparte, junto con el cifrador y el modo. Con otra llave o IV de formato válido, descifrar no marca error: produce una imagen incorrecta.
 - JPG no sirve de salida. Solo se acepta como entrada.
-- Si la ruta de salida lleva al mismo archivo que la de entrada por un enlace, la ventana no lo detecta y la entrada se sobrescribe.
+- Si la ruta de salida es un enlace a una imagen abierta, la ventana no lo reconoce como tal. Como el archivo existe, pregunta antes de reemplazarlo. Si se acepta, la entrada se sobrescribe.
 - Con Hill, CBC y CFB dejan rayas en las zonas de color plano. Ahí el píxel original no cambia, así que cada bloque cifrado sale siempre de la misma función aplicada al anterior (Cᵢ = K·(P ⊕ Cᵢ₋₁) en CBC y Cᵢ = P ⊕ K·Cᵢ₋₁ en CFB) y la secuencia acaba repitiéndose. Con AES o DES ese ciclo es tan largo que no se nota. Con Hill es corto: multiplicar módulo 256 y hacer XOR hacen que cada bit de la salida dependa solo de ese bit y de los menores de la entrada. Por eso, mientras el color no cambia, el ciclo mide a lo mucho 896 píxeles (7 × 2⁷). Con la matriz del README y el IV 123456, el tramo inicial del fondo de `ejemplos/colores-planos.png` se repite cada 896 píxeles en CBC y en CFB; otros tramos dieron 448, 224 o 112. El periodo depende del color, la matriz y el bloque cifrado con que empieza el tramo. Es una debilidad de Hill, no un error de los modos. No se corrige porque Hill debe compartir los mismos modos que AES y DES.
 - RSA cifra byte por byte y sin relleno. Cada valor de 0 a 255 siempre da el mismo C, así que funciona como una sustitución fija y deja ver el patrón, igual que ECB.
 - p y q son de a lo mucho 2³¹ − 1, así que n mide a lo mucho 62 bits y se factoriza fácil. Con los primos del ejemplo basta probar divisores hasta 56. RSA real usa n de 2048 bits o más.
 - El cifrado mide k veces la entrada: 2 bytes por byte con n = 3233 y 8 con n de 62 bits. Por eso no cabe en una imagen de las mismas dimensiones y se guarda en `.rsa`.
-- Con p = 2147483647, q = 2147483629 y e = 65537, una imagen de 256 × 160 tarda unos 0.2 s en cifrar y 0.9 s en descifrar.
+- RSA es lento con imágenes grandes. La ventana sigue respondiendo mientras trabaja, pero hay que esperar.
+
+Tiempos con una imagen de 1024 × 768 (2.4 MB de bytes RGB). Se midieron con un Intel Core i5-12450H y Java 25; es la segunda corrida, con la JVM ya caliente. Los modos casi no cambian el tiempo.
+
+| Cifrador | Cifrar | Descifrar |
+| --- | --- | --- |
+| AES-128 (ECB, CBC o CFB) | 0.3 s | 0.2 a 0.4 s |
+| DES (ECB, CBC o CFB) | 0.3 s | 0.3 s |
+| Hill (ECB, CBC o CFB) | 0.02 s | 0.02 s |
+| RSA con p = 61, q = 53, e = 17 (archivo de 4.7 MB) | 1 s | 1.9 s |
+| RSA con p = 2147483647, q = 2147483629, e = 65537 (archivo de 18.9 MB) | 4.3 s | 23 s |
 
 ## Qué falta pulir
 
 La matemática de los cifradores no se toca. Los pendientes están en GitHub:
 
-- **Imágenes (#10).** Un archivo que no existe o que no es imagen ya da un mensaje y la ventana sigue abierta. Falta avisar que la transparencia se ignora, preguntar antes de sobrescribir un archivo (eso también cubre el caso del enlace a la entrada) y probar una imagen grande anotando cuánto tarda. La salida JPG ya se rechaza.
 - **README y estado (#11).** Seguir el README en otra computadora con Java 21 o más nuevo. Corregir lo confuso. Revisar que el README, este documento y la ventana usen las mismas palabras.
 - **Demo (#12).** Hacer el guion: cifrar la imagen de colores planos con AES, DES y Hill en los tres modos, comparar y mostrar que al descifrar se recuperan los mismos píxeles RGB. Anotar las llaves e IVs de ejemplo, guardar las imágenes y comprobar que quepa en el tiempo de la exposición.
