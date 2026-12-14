@@ -14,6 +14,7 @@ El menú permite cifrar y descifrar imágenes con AES-128, DES y Hill en ECB, CB
 | Residuo | Bytes finales que no completan un bloque. |
 | Imagen | Píxeles de ancho × alto que se recorren renglón por renglón y se representan con tres bytes RGB por píxel. |
 | Imagen cifrada | Imagen de las mismas dimensiones cuyos bytes RGB son el resultado del modo de operación. Se puede abrir en un visor. |
+| Hash SHA-256 | Valor de 32 bytes. En una imagen se calcula sobre sus bytes RGB. |
 
 ## Partes comunes
 
@@ -90,6 +91,15 @@ En `src/CFB.java`, `cifrar` y `descifrar` llaman a `transformar`. El segmento ti
 
 En `src/Menu.java`, `pedirIV` ofrece generar el IV con `SecureRandom` o capturarlo al cifrar, e imprime en hexadecimal el IV usado en cualquiera de las dos opciones. Al descifrar pide ese mismo IV. La captura usa `pedirHex` con dos dígitos por byte del bloque (32 en AES-128, 16 en DES y 6 en Hill). ECB funciona sin IV.
 
+## SHA-256 paso a paso
+
+1. **Bloques.** En `src/SHA256.java`, `calcular` empieza con las ocho palabras de estado inicial de FIPS 180-4 y procesa bloques de 64 bytes en orden.
+2. **Relleno.** En `src/SHA256.java`, `rellenar` copia los bytes restantes y agrega `0x80`. Deja ceros hasta la posición 56 del último bloque y guarda la longitud original en bits como un entero de 64 bits en orden big-endian. Usa uno o dos bloques finales.
+3. **Expansión.** En `src/SHA256.java`, `expandirPalabras` lee las 16 palabras de 32 bits de un bloque en orden big-endian. Obtiene 48 palabras más a partir de las anteriores con rotaciones, desplazamientos y XOR (σ₀ y σ₁), y sumas módulo 2³².
+4. **Rondas.** En `src/SHA256.java`, `procesarBloque` parte de las ocho palabras del estado y hace 64 rondas. Cada ronda usa una palabra expandida y una constante de FIPS 180-4. Aplica las rotaciones y XOR de Σ₀ y Σ₁, la elección (Ch) y la mayoría (Maj).
+5. **Suma al estado.** En `src/SHA256.java`, `procesarBloque` suma las ocho palabras finales de las rondas a las palabras correspondientes del estado, módulo 2³². Ese estado alimenta el siguiente bloque.
+6. **Salida.** En `src/SHA256.java`, `calcular` devuelve los 32 bytes del estado final en orden big-endian. `hexadecimal` los representa con 64 dígitos en minúsculas.
+
 ## Decisiones
 
 Son deliberadas. Conviene no "arreglarlas" sin hablarlo antes.
@@ -97,14 +107,15 @@ Son deliberadas. Conviene no "arreglarlas" sin hablarlo antes.
 - **A mano.** AES, DES y Hill no usan javax.crypto, porque lo que se evalúa es entender los algoritmos. Los tres implementan `CifradorBloque`, así que los modos sirven para cualquiera.
 - **Alcance.** AES es solo de 128 bits. DES ignora los bits de paridad de la llave. Los modos son ECB, CBC y CFB de bloque completo.
 - **Hill módulo 256.** Cada canal RGB es un byte con 256 valores posibles. Con módulo 256, el producto de la matriz por un píxel devuelve tres valores que caben en los mismos tres bytes. Así Hill entrega bloques de bytes como AES y DES y comparte sus modos, incluido el XOR de CBC y CFB. La inversa se calcula con la adjunta y Euclides extendido.
-- **Sin relleno.** No se agregan bytes, para que la imagen cifrada tenga las mismas dimensiones que la original.
+- **Cifrado de imágenes sin relleno.** No se agregan bytes, para que la imagen cifrada tenga las mismas dimensiones que la original.
 - **Residuo.** ECB y CBC lo dejan sin cifrar. CFB lo cifra.
 - **JPG solo de entrada.** La salida es PNG o BMP. JPG comprime con pérdida y destruye el cifrado.
 - **`javax.imageio` está permitido.** Solo lee y escribe imágenes; no es criptografía.
 - **IV.** Al cifrar se puede generar con `SecureRandom` o capturar. En los dos casos se imprime.
 - **Sin paquetes y sin herramienta de build.** Todo se compila con javac, sin dependencias externas. Los nombres van en español.
 - **Pruebas.** Son clases de `pruebas/` con `assert`, sin JUnit. Se corren con `java -ea`.
-- **Java 17.** Se compila con javac --release 17.
+- **Java 21.** Se compila con `javac --release 21` y requiere el JDK 21 o posterior. No se usan características nuevas del lenguaje.
+- **SHA-256.** Está escrito a mano, sin `MessageDigest`. Para comparar imágenes, se calcula sobre los bytes de `Imagenes.extraerRGB`. Una imagen JPG y su versión recuperada en PNG pueden dar el mismo hash si coinciden los bytes RGB, aunque los archivos sean distintos.
 
 ## Limitaciones conocidas
 
@@ -121,5 +132,5 @@ La matemática de los cifradores no se toca. Los pendientes están en GitHub:
 
 - **Menú (#9).** Falta poder regresar al menú o salir en cualquier paso. Hoy se hace una sola operación y el programa termina. Ya se vuelve a pedir una opción inválida, un renglón de Hill inválido o una matriz sin inversa. Una llave AES o DES o un IV mal escritos ya dicen cuántos dígitos hexadecimales se esperan.
 - **Imágenes (#10).** Un archivo que no existe o que no es imagen ya da un mensaje, pero el programa termina; hay que revisar ese caso. Falta avisar que la transparencia se ignora, preguntar antes de sobrescribir un archivo (eso también cubre el caso del enlace a la entrada) y probar una imagen grande anotando cuánto tarda. La salida JPG ya se rechaza.
-- **README y estado (#11).** Seguir el README en otra computadora con Java 17 o más nuevo. Corregir lo confuso. Revisar que el README, este documento y el menú usen las mismas palabras.
+- **README y estado (#11).** Seguir el README en otra computadora con Java 21 o más nuevo. Corregir lo confuso. Revisar que el README, este documento y el menú usen las mismas palabras.
 - **Demo (#12).** Hacer el guion: cifrar la imagen de colores planos con AES, DES y Hill en los tres modos, comparar y mostrar que al descifrar se recuperan los mismos píxeles RGB. Anotar las llaves e IVs de ejemplo, guardar las imágenes y comprobar que quepa en el tiempo de la exposición.

@@ -4,10 +4,10 @@ Programa de consola para cifrar y descifrar los píxeles RGB de una imagen con A
 
 ## Compilar
 
-Desde la raíz del proyecto, con el JDK 17 o posterior:
+Desde la raíz del proyecto, con el JDK 21 o posterior:
 
 ```sh
-javac --release 17 -d compilado src/*.java pruebas/*.java
+javac --release 21 -d compilado src/*.java pruebas/*.java
 ```
 
 ## Usar el menú
@@ -52,6 +52,7 @@ java -ea -cp compilado PruebaCBC
 java -ea -cp compilado PruebaCFB
 java -ea -cp compilado PruebaImagen
 java -ea -cp compilado PruebaLlaves
+java -ea -cp compilado PruebaSHA256
 ```
 
 ## Agregar un cifrador o un modo
@@ -59,4 +60,4 @@ java -ea -cp compilado PruebaLlaves
 - **Cifrador de bloque.** Implementa `CifradorBloque` con el tamaño de bloque en bytes, el cifrado y el descifrado de un bloque. Valida la llave en el constructor. Añade su opción y la captura de su llave al menú. Los tres modos usan la interfaz y toman el tamaño de bloque del cifrador elegido. Prueba ambos sentidos con un vector conocido.
 - **Modo de operación.** Crea una clase que reciba los bytes y un `CifradorBloque`, como `ECB`. Si el modo requiere un IV, recíbelo como parámetro y valida que mida un bloque. Añade su opción, la captura de parámetros y las llamadas en el menú. Escribe pruebas del modo con datos de referencia y con una imagen de ida y vuelta.
 
-El [documento de estado](ESTADO.md) identifica los métodos y describe los pasos de AES, DES y Hill.
+El [documento de estado](ESTADO.md) identifica los métodos y describe los pasos de AES, DES, Hill y SHA-256. SHA-256 está escrito a mano.
