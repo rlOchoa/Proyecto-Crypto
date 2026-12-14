@@ -32,6 +32,8 @@ El menú permite cifrar y descifrar imágenes con AES-128, DES y Hill en ECB, CB
 | `src/Menu.java`, `pedirSalida` | Pide la ruta de la imagen de salida y la vuelve a pedir si no termina en `.png` o `.bmp` (sin distinguir mayúsculas). |
 | `src/GenerarEjemplos.java`, `main` | Crea la carpeta `ejemplos` si falta y genera cinco PNG: colores planos, degradado, patrón repetido, 101×77 y 4×4. Los dos últimos son degradados. Sobrescribe los que ya existan. |
 | `src/GenerarEjemplos.java`, `coloresPlanos`, `degradado`, `patronRepetido` y `guardar` | Los tres primeros dibujan las imágenes. `guardar` las escribe usando `extraerRGB` y el `guardar` de `Imagenes`. |
+| `src/Llaves.java`, `bytesAleatorios` | Devuelve la cantidad pedida de bytes de `SecureRandom`. Da la llave de AES (16 bytes), la de DES (8 bytes) y el IV (un bloque). |
+| `src/Llaves.java`, `matrizHill` | Sortea matrices 3×3 con valores de 0 a 255 hasta que `new Hill(m)` acepta una. No repite el cálculo del determinante: lo hace el constructor de Hill. |
 
 ## AES-128 paso a paso
 
