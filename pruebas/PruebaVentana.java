@@ -1,3 +1,4 @@
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.Arrays;
 
@@ -9,9 +10,10 @@ public class PruebaVentana {
 
     probarHex();
     probarHill();
+    probarRSA();
     probarModos();
     probarPixelesDiferentes();
-    System.out.println("Ventana: hex, matriz Hill, 9 combinaciones de cifrado y conteo de píxeles verificados.");
+    System.out.println("Ventana: hex, matriz Hill, RSA, 9 combinaciones de cifrado y conteo de píxeles verificados.");
   }
 
   private static void probarHex() {
@@ -32,6 +34,23 @@ public class PruebaVentana {
     esperarError(() -> Ventana.leerHill(new String[] {"17 a 54", "68 39 117", "231 45 81"}), "Renglón 1");
     esperarError(() -> Ventana.leerHill(new String[] {"2 0 0", "0 1 0", "0 0 1"}),
         "La matriz no tiene inversa módulo 256 porque su determinante es par.");
+  }
+
+  private static void probarRSA() throws Exception {
+    RSA rsa = Ventana.leerRSA("61", " 53 ", "17");
+    assert rsa.n().equals(BigInteger.valueOf(3233));
+    assert rsa.e().equals(BigInteger.valueOf(17));
+    assert rsa.d().equals(BigInteger.valueOf(2753));
+    esperarError(() -> Ventana.leerRSA("x", "53", "17"), "p: escribe un entero.");
+    esperarError(() -> Ventana.leerRSA("61", "x", "17"), "q: escribe un entero.");
+    esperarError(() -> Ventana.leerRSA("61", "53", "x"), "e: escribe un entero.");
+    esperarError(() -> Ventana.leerRSA("62", "53", "17"), "p = 62 no es primo.");
+
+    byte[] original = Imagenes.extraerRGB(Imagenes.leer(Path.of("ejemplos/residuo-101x77.png")));
+    RSA.Archivo archivo = new RSA.Archivo(101, 77, rsa.cifrar(original));
+    assert Arrays.equals(original, Ventana.descifrarRSA(rsa, archivo)) : "RSA recupera los RGB originales";
+    RSA otra = Ventana.leerRSA("65537", "65539", "17");
+    esperarError(() -> Ventana.descifrarRSA(otra, archivo), "no coinciden. Escribe p, q y e");
   }
 
   private static void probarModos() throws Exception {
