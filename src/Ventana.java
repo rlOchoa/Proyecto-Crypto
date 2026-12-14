@@ -408,7 +408,7 @@ public class Ventana {
       throw new IllegalArgumentException(mensaje);
     }
     boolean guardarRSA = panel == cifrada && cifradoRSA != null;
-    JFileChooser selector = guardarRSA ? selector("Archivo RSA", "rsa")
+    JFileChooser selector = guardarRSA ? selector("Archivo .rsa", "rsa")
         : selector("Imágenes PNG o BMP", "png", "bmp");
     if (selector.showSaveDialog(marco) != JFileChooser.APPROVE_OPTION) {
       return;
