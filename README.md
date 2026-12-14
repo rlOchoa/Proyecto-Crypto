@@ -55,6 +55,7 @@ java -ea -cp compilado PruebaCBC
 java -ea -cp compilado PruebaCFB
 java -ea -cp compilado PruebaImagen
 java -ea -cp compilado PruebaLlaves
+java -ea -cp compilado PruebaRSA
 java -ea -cp compilado PruebaSHA256
 java -ea -cp compilado PruebaVentana
 ```

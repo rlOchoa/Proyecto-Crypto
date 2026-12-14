@@ -105,6 +105,20 @@ En la ventana, el IV tiene su campo hexadecimal y su botón "Generar", que toma 
 5. **Suma al estado.** En `src/SHA256.java`, `procesarBloque` suma las ocho palabras finales de las rondas a las palabras correspondientes del estado, módulo 2³². Ese estado alimenta el siguiente bloque.
 6. **Salida.** En `src/SHA256.java`, `calcular` devuelve los 32 bytes del estado final en orden big-endian. `hexadecimal` los representa con 64 dígitos en minúsculas.
 
+## RSA paso a paso
+
+El motor cifra los bytes RGB de la imagen. Vive en `src/RSA.java` y sigue los pasos vistos en clase. Todavía no se usa desde la ventana.
+
+1. **Primos p y q.** El usuario elige dos primos distintos. `desdePrimos` revisa con `esPrimo` que ninguno tenga un divisor entre 2 y su propia raíz cuadrada. Es la definición de primo, no una prueba probabilística. Cada primo es de a lo mucho 2³¹ − 1 (2147483647), así que cada revisión hace a lo mucho 46339 divisiones.
+2. **Módulo.** n = pq. Debe ser mayor que 255 para que cada byte M cumpla 0 ≤ M < n. `tamanoBloque` devuelve k, los bytes que ocupa n.
+3. **Indicatriz de Euler.** φ(n) = (p − 1)(q − 1).
+4. **Exponente público.** El usuario elige e con 1 < e < φ(n). `mcd` aplica el algoritmo de Euclides y debe dar mcd(e, φ(n)) = 1.
+5. **Exponente privado.** `inverso` aplica Euclides extendido y da d = e⁻¹ mod φ(n), es decir, ed ≡ 1 (mod φ(n)). En cada división actualiza el resto y el coeficiente de e. Si el último resto distinto de cero es 1, ese coeficiente reducido módulo φ(n) es d. La llave pública es (n, e) y la privada es (n, d).
+6. **Cifrado.** `cifrar` toma cada byte como M y calcula C = Mᵉ mod n con `potenciaModular`, que eleva al cuadrado y multiplica según los bits del exponente. Cada C se escribe en k bytes big-endian. En el ejemplo de clase, p = 61, q = 53 y e = 17 dan n = 3233, φ(n) = 3120 y d = 2753. La A (65) da C = 65¹⁷ mod 3233 = 2790.
+7. **Descifrado.** `descifrar` lee cada grupo de k bytes como C y calcula M = Cᵈ mod n. En el ejemplo, 2790²⁷⁵³ mod 3233 = 65. Con una llave equivocada M puede pasar de 255: se conserva el byte bajo, sin error.
+8. **Por qué funciona.** Cᵈ ≡ (Mᵉ)ᵈ = Mᵉᵈ (mod n). Como ed = 1 + tφ(n), Mᵉᵈ = M·(M^φ(n))ᵗ. Por el teorema de Euler, si mcd(M, n) = 1, M^φ(n) ≡ 1 (mod n), así que Mᵉᵈ ≡ M (mod n). Si M comparte un factor con n (por ejemplo 0, 53 o 61 con n = 3233), también funciona: se revisa módulo p y módulo q por separado. La prueba lo confirma con los 256 valores de un byte.
+9. **Archivo `.rsa` y vista previa.** `guardar` escribe el ancho y el alto como int de 4 bytes y después los bytes cifrados. La llave no se guarda. `leer` comprueba que haya ancho × alto × 3 × k bytes cifrados; si no, la llave y el archivo no coinciden. `vistaPrevia` muestra los bytes cifrados como píxeles RGB con el mismo ancho y completa con ceros el último renglón. Solo se muestra.
+
 ## Decisiones
 
 Son deliberadas. Conviene no "arreglarlas" sin hablarlo antes.
@@ -130,6 +144,10 @@ Son deliberadas. Conviene no "arreglarlas" sin hablarlo antes.
 - JPG no sirve de salida. Solo se acepta como entrada.
 - Si la ruta de salida lleva al mismo archivo que la de entrada por un enlace, la ventana no lo detecta y la entrada se sobrescribe.
 - Con Hill, CBC y CFB dejan rayas en las zonas de color plano. Ahí el píxel original no cambia, así que cada bloque cifrado sale siempre de la misma función aplicada al anterior (Cᵢ = K·(P ⊕ Cᵢ₋₁) en CBC y Cᵢ = P ⊕ K·Cᵢ₋₁ en CFB) y la secuencia acaba repitiéndose. Con AES o DES ese ciclo es tan largo que no se nota. Con Hill es corto: multiplicar módulo 256 y hacer XOR hacen que cada bit de la salida dependa solo de ese bit y de los menores de la entrada. Por eso, mientras el color no cambia, el ciclo mide a lo mucho 896 píxeles (7 × 2⁷). Con la matriz del README y el IV 123456, el tramo inicial del fondo de `ejemplos/colores-planos.png` se repite cada 896 píxeles en CBC y en CFB; otros tramos dieron 448, 224 o 112. El periodo depende del color, la matriz y el bloque cifrado con que empieza el tramo. Es una debilidad de Hill, no un error de los modos. No se corrige porque Hill debe compartir los mismos modos que AES y DES.
+- RSA cifra byte por byte y sin relleno. Cada valor de 0 a 255 siempre da el mismo C, así que funciona como una sustitución fija y deja ver el patrón, igual que ECB.
+- p y q son de a lo mucho 2³¹ − 1, así que n mide a lo mucho 62 bits y se factoriza fácil. Con los primos del ejemplo basta probar divisores hasta 56. RSA real usa n de 2048 bits o más.
+- El cifrado mide k veces la entrada: 2 bytes por byte con n = 3233 y 8 con n de 62 bits. Por eso no cabe en una imagen de las mismas dimensiones y se guarda en `.rsa`.
+- Con p = 2147483647, q = 2147483629 y e = 65537, una imagen de 256 × 160 tarda unos 0.2 s en cifrar y 0.9 s en descifrar.
 
 ## Qué falta pulir
 
